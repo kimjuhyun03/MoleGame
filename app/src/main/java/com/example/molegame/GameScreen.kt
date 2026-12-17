@@ -47,12 +47,13 @@ private enum class GamePhase {
     Ready, Running, Paused, Finished
 }
 
+private data class Mole(val position: Int, val caught: Boolean = false)
+
 @Composable
 fun GameScreen(modifier: Modifier = Modifier) {
     var score by remember { mutableStateOf(0) }
     var timeLeft by remember { mutableStateOf(GAME_SECONDS) }
-    var molePosition by remember { mutableStateOf(-1) }
-    var caught by remember { mutableStateOf(false) }
+    var moles by remember { mutableStateOf(emptyList<Mole>()) }
     var phase by remember { mutableStateOf(GamePhase.Ready) }
     var runVersion by remember { mutableStateOf(0) }
 
@@ -68,7 +69,7 @@ fun GameScreen(modifier: Modifier = Modifier) {
                     timeLeft--
                     Log.d(TAG, "TIMER_TICK run=$currentRun time=$timeLeft")
                     if (timeLeft == 0) {
-                        molePosition = -1
+                        moles = emptyList()
                         phase = GamePhase.Finished
                         Log.d(TAG, "GAME_OVER score=$score")
                     }
@@ -84,14 +85,18 @@ fun GameScreen(modifier: Modifier = Modifier) {
 
     LaunchedEffect(phase, currentRun) {
         if (phase == GamePhase.Running && runVersion == currentRun) {
-            Log.d(TAG, "SPAWN_START run=$currentRun position=$molePosition")
+            Log.d(TAG, "SPAWN_START run=$currentRun time=$timeLeft")
             try {
+                if (moles.isEmpty()) {
+                    moles = nextMoles(moles)
+                    Log.d(TAG, "SPAWN_UPDATE run=$currentRun delayMs=0 positions=${moles.map { it.position }}")
+                }
                 while (phase == GamePhase.Running && runVersion == currentRun) {
-                    delay(1000L)
+                    val delayMs = (500L..1500L).random()
+                    delay(delayMs)
                     if (phase != GamePhase.Running || runVersion != currentRun) break
-                    molePosition = nextMolePosition(molePosition)
-                    caught = false
-                    Log.d(TAG, "SPAWN_UPDATE run=$currentRun position=$molePosition")
+                    moles = nextMoles(moles)
+                    Log.d(TAG, "SPAWN_UPDATE run=$currentRun delayMs=$delayMs positions=${moles.map { it.position }}")
                 }
             } catch (e: CancellationException) {
                 Log.d(TAG, "SPAWN_CANCEL run=$currentRun phase=$phase")
@@ -104,7 +109,11 @@ fun GameScreen(modifier: Modifier = Modifier) {
 
     val message = when (phase) {
         GamePhase.Ready -> "시작 버튼을 눌러 주세요."
-        GamePhase.Running -> if (caught) "잡았다! 다음 두더지를 기다리세요." else "두더지를 찾아 누르세요!"
+        GamePhase.Running -> if (moles.any { !it.caught }) {
+            "두더지를 찾아 누르세요!"
+        } else {
+            "다음 두더지를 기다리세요."
+        }
         GamePhase.Paused -> "일시정지 중입니다."
         GamePhase.Finished -> "게임 종료! 최종 점수: ${score}점"
     }
@@ -153,14 +162,15 @@ fun GameScreen(modifier: Modifier = Modifier) {
             }
 
             GameBoard(
-                molePosition = molePosition,
+                moles = moles,
                 running = phase == GamePhase.Running,
-                caught = caught,
-                onCellClick = { position ->
-                    if (phase == GamePhase.Running && position == molePosition && !caught) {
+                onMoleClick = { mole ->
+                    if (phase == GamePhase.Running && runVersion == currentRun &&
+                        moles.any { it === mole && !it.caught }
+                    ) {
                         score++
-                        caught = true
-                        Log.d(TAG, "HIT position=$position score=$score")
+                        moles = moles.map { if (it === mole) it.copy(caught = true) else it }
+                        Log.d(TAG, "HIT run=$currentRun position=${mole.position} score=$score")
                     }
                 },
                 modifier = Modifier.weight(1f).widthIn(max = 440.dp).fillMaxWidth()
@@ -173,8 +183,7 @@ fun GameScreen(modifier: Modifier = Modifier) {
                         GamePhase.Ready, GamePhase.Finished -> {
                             score = 0
                             timeLeft = GAME_SECONDS
-                            molePosition = nextMolePosition(-1)
-                            caught = false
+                            moles = emptyList()
                             runVersion++
                             phase = GamePhase.Running
                             Log.d(TAG, "START run=$runVersion")
@@ -195,8 +204,7 @@ fun GameScreen(modifier: Modifier = Modifier) {
                     runVersion++
                     score = 0
                     timeLeft = GAME_SECONDS
-                    molePosition = -1
-                    caught = false
+                    moles = emptyList()
                     Log.d(TAG, "RESET")
                 }
             )
@@ -213,12 +221,14 @@ fun GameScreen(modifier: Modifier = Modifier) {
     }
 }
 
-private fun nextMolePosition(previous: Int): Int {
-    var position = (0 until BOARD_SIZE * BOARD_SIZE).random()
-    while (position == previous) {
-        position = (0 until BOARD_SIZE * BOARD_SIZE).random()
-    }
-    return position
+private fun nextMoles(previous: List<Mole>): List<Mole> {
+    val count = if ((0..99).random() < 70) 1 else 2
+    val previousPositions = previous.map { it.position }
+    return (0 until BOARD_SIZE * BOARD_SIZE)
+        .filterNot { it in previousPositions }
+        .shuffled()
+        .take(count)
+        .map { Mole(position = it) }
 }
 
 @Composable
@@ -247,10 +257,9 @@ private fun ScorePanel(label: String, value: String, modifier: Modifier = Modifi
 
 @Composable
 private fun GameBoard(
-    molePosition: Int,
+    moles: List<Mole>,
     running: Boolean,
-    caught: Boolean,
-    onCellClick: (Int) -> Unit,
+    onMoleClick: (Mole) -> Unit,
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -264,11 +273,12 @@ private fun GameBoard(
             ) {
                 for (column in 0 until BOARD_SIZE) {
                     val position = row * BOARD_SIZE + column
+                    val mole = moles.firstOrNull { running && it.position == position && !it.caught }
                     MoleButton(
                         position = position,
-                        active = running && !caught && position == molePosition,
+                        active = mole != null,
                         enabled = running,
-                        onClick = { onCellClick(position) },
+                        onClick = { if (mole != null) onMoleClick(mole) },
                         modifier = Modifier.weight(1f).fillMaxHeight()
                     )
                 }
