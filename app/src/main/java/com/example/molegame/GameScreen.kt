@@ -28,11 +28,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -323,6 +326,7 @@ private fun MoleButton(
         )
     ) {
         val fake = mole?.fake == true
+        val painter = painterResource(if (mole != null) R.drawable.mole else R.drawable.empty_hole)
         val label = when {
             mole == null -> "빈 구멍"
             mole.fake -> "가짜 두더지"
@@ -330,31 +334,20 @@ private fun MoleButton(
         }
         Box(modifier = Modifier.fillMaxSize()) {
             Image(
-                painter = painterResource(if (mole != null) R.drawable.mole else R.drawable.empty_hole),
+                painter = painter,
                 contentDescription = "${position + 1}번 칸: $label",
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Fit,
-                colorFilter = if (fake) FakeMoleTint else null
+                contentScale = ContentScale.Fit
             )
             if (fake) {
-                FakeMoleFace(Modifier.matchParentSize())
-                Text(
-                    text = "가짜",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                        .padding(bottom = 4.dp)
-                        .background(Color(0xFF37205C), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
-                )
+                FakeMoleAppearance(painter, Modifier.matchParentSize())
             }
         }
     }
 }
 
 @Composable
-private fun FakeMoleFace(modifier: Modifier) {
+private fun FakeMoleAppearance(painter: Painter, modifier: Modifier) {
     Canvas(modifier) {
         val imageWidth = 512f
         val imageHeight = 400f
@@ -368,6 +361,31 @@ private fun FakeMoleFace(modifier: Modifier) {
             )
             scale(scaleFactor, scaleFactor, pivot = Offset.Zero)
         }) {
+            val moleBody = Path().apply {
+                moveTo(251f, 35f)
+                cubicTo(176f, 35f, 114f, 102f, 114f, 185f)
+                cubicTo(114f, 195f, 116f, 205f, 118f, 215f)
+                cubicTo(114f, 228f, 111f, 241f, 109f, 254f)
+                lineTo(120f, 260f)
+                cubicTo(121f, 279f, 132f, 294f, 148f, 292f)
+                cubicTo(157f, 298f, 173f, 300f, 181f, 291f)
+                cubicTo(196f, 298f, 209f, 286f, 214f, 276f)
+                cubicTo(235f, 264f, 255f, 272f, 271f, 282f)
+                lineTo(288f, 275f)
+                cubicTo(293f, 287f, 303f, 295f, 319f, 290f)
+                cubicTo(328f, 299f, 341f, 299f, 350f, 292f)
+                cubicTo(367f, 294f, 378f, 280f, 381f, 261f)
+                lineTo(393f, 254f)
+                cubicTo(390f, 241f, 385f, 227f, 383f, 219f)
+                cubicTo(386f, 207f, 388f, 194f, 388f, 182f)
+                cubicTo(388f, 105f, 332f, 35f, 251f, 35f)
+                close()
+            }
+            clipPath(moleBody) {
+                with(painter) {
+                    draw(size = Size(imageWidth, imageHeight), colorFilter = FakeMoleTint)
+                }
+            }
             drawPath(
                 path = Path().apply {
                     moveTo(157f, 94f)
