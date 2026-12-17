@@ -1,6 +1,7 @@
 package com.example.molegame
 
 import android.util.Log
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +27,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +48,16 @@ private const val TAG = "MoleGame"
 private val Ink = Color(0xFF29451F)
 private val Cream = Color(0xFFFFF8DC)
 private val Forest = Color(0xFF356A36)
+private val FakeMoleTint = ColorFilter.colorMatrix(
+    ColorMatrix(
+        floatArrayOf(
+            0.32f, 0.14f, 0.14f, 0f, 34f,
+            0.12f, 0.38f, 0.13f, 0f, 12f,
+            0.46f, 0.19f, 0.24f, 0f, 39f,
+            0f, 0f, 0f, 1f, 0f
+        )
+    )
+)
 
 private enum class GamePhase {
     Ready, Running, Paused, Finished
@@ -306,6 +322,7 @@ private fun MoleButton(
             disabledContainerColor = Color.Transparent
         )
     ) {
+        val fake = mole?.fake == true
         val label = when {
             mole == null -> "빈 구멍"
             mole.fake -> "가짜 두더지"
@@ -316,19 +333,79 @@ private fun MoleButton(
                 painter = painterResource(if (mole != null) R.drawable.mole else R.drawable.empty_hole),
                 contentDescription = "${position + 1}번 칸: $label",
                 modifier = Modifier.fillMaxSize(),
-                contentScale = ContentScale.Fit
+                contentScale = ContentScale.Fit,
+                colorFilter = if (fake) FakeMoleTint else null
             )
-            if (mole?.fake == true) {
+            if (fake) {
+                FakeMoleFace(Modifier.matchParentSize())
                 Text(
                     text = "가짜",
                     color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.align(Alignment.Center)
-                        .background(Color(0xFF962B2B), RoundedCornerShape(8.dp))
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .padding(bottom = 4.dp)
+                        .background(Color(0xFF37205C), RoundedCornerShape(8.dp))
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun FakeMoleFace(modifier: Modifier) {
+    Canvas(modifier) {
+        val imageWidth = 512f
+        val imageHeight = 400f
+        val scaleFactor = minOf(size.width / imageWidth, size.height / imageHeight)
+        val eyeColor = Color(0xFFB5FFEB)
+
+        withTransform({
+            translate(
+                (size.width - imageWidth * scaleFactor) / 2f,
+                (size.height - imageHeight * scaleFactor) / 2f
+            )
+            scale(scaleFactor, scaleFactor, pivot = Offset.Zero)
+        }) {
+            drawPath(
+                path = Path().apply {
+                    moveTo(157f, 94f)
+                    lineTo(355f, 94f)
+                    lineTo(332f, 151f)
+                    lineTo(180f, 151f)
+                    close()
+                },
+                color = Color(0xFF241636)
+            )
+            drawPath(
+                path = Path().apply {
+                    moveTo(176f, 106f)
+                    lineTo(234f, 118f)
+                    lineTo(226f, 133f)
+                    lineTo(186f, 125f)
+                    close()
+                    moveTo(278f, 118f)
+                    lineTo(336f, 106f)
+                    lineTo(326f, 125f)
+                    lineTo(286f, 133f)
+                    close()
+                },
+                color = eyeColor
+            )
+            drawPath(
+                path = Path().apply {
+                    moveTo(258f, 47f)
+                    lineTo(279f, 47f)
+                    lineTo(263f, 63f)
+                    lineTo(279f, 63f)
+                    lineTo(239f, 89f)
+                    lineTo(249f, 70f)
+                    lineTo(235f, 70f)
+                    close()
+                },
+                color = eyeColor
+            )
         }
     }
 }
