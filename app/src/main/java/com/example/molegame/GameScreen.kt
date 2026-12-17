@@ -47,7 +47,7 @@ private enum class GamePhase {
     Ready, Running, Paused, Finished
 }
 
-private data class Mole(val position: Int, val caught: Boolean = false)
+private data class Mole(val position: Int, val fake: Boolean, val caught: Boolean = false)
 
 @Composable
 fun GameScreen(modifier: Modifier = Modifier) {
@@ -87,16 +87,15 @@ fun GameScreen(modifier: Modifier = Modifier) {
         if (phase == GamePhase.Running && runVersion == currentRun) {
             Log.d(TAG, "SPAWN_START run=$currentRun time=$timeLeft")
             try {
-                if (moles.isEmpty()) {
-                    moles = nextMoles(moles)
-                    Log.d(TAG, "SPAWN_UPDATE run=$currentRun delayMs=0 positions=${moles.map { it.position }}")
-                }
+                var delayMs = if (moles.isEmpty()) 0L else (500L..1500L).random()
                 while (phase == GamePhase.Running && runVersion == currentRun) {
-                    val delayMs = (500L..1500L).random()
                     delay(delayMs)
                     if (phase != GamePhase.Running || runVersion != currentRun) break
                     moles = nextMoles(moles)
-                    Log.d(TAG, "SPAWN_UPDATE run=$currentRun delayMs=$delayMs positions=${moles.map { it.position }}")
+                    val positions = moles.map { it.position }
+                    val fakePositions = moles.filter { it.fake }.map { it.position }
+                    Log.d(TAG, "SPAWN_UPDATE run=$currentRun delayMs=$delayMs positions=$positions fake=$fakePositions")
+                    delayMs = (500L..1500L).random()
                 }
             } catch (e: CancellationException) {
                 Log.d(TAG, "SPAWN_CANCEL run=$currentRun phase=$phase")
@@ -110,7 +109,7 @@ fun GameScreen(modifier: Modifier = Modifier) {
     val message = when (phase) {
         GamePhase.Ready -> "시작 버튼을 눌러 주세요."
         GamePhase.Running -> if (moles.any { !it.caught }) {
-            "두더지를 찾아 누르세요!"
+            "진짜 두더지를 찾아 누르세요!"
         } else {
             "다음 두더지를 기다리세요."
         }
@@ -168,9 +167,10 @@ fun GameScreen(modifier: Modifier = Modifier) {
                     if (phase == GamePhase.Running && runVersion == currentRun &&
                         moles.any { it === mole && !it.caught }
                     ) {
-                        score++
+                        val delta = if (mole.fake) -1 else 1
+                        score += delta
                         moles = moles.map { if (it === mole) it.copy(caught = true) else it }
-                        Log.d(TAG, "HIT run=$currentRun position=${mole.position} score=$score")
+                        Log.d(TAG, "HIT run=$currentRun position=${mole.position} fake=${mole.fake} delta=$delta score=$score")
                     }
                 },
                 modifier = Modifier.weight(1f).widthIn(max = 440.dp).fillMaxWidth()
@@ -209,7 +209,7 @@ fun GameScreen(modifier: Modifier = Modifier) {
                 }
             )
             Text(
-                text = "두더지 한 마리당 1점 · 빈 칸은 0점",
+                text = "진짜 +1점 · 가짜 −1점 · 빈 칸 0점",
                 color = Ink,
                 fontSize = 13.sp,
                 textAlign = TextAlign.Center,
@@ -228,7 +228,7 @@ private fun nextMoles(previous: List<Mole>): List<Mole> {
         .filterNot { it in previousPositions }
         .shuffled()
         .take(count)
-        .map { Mole(position = it) }
+        .map { Mole(position = it, fake = (0..99).random() < 20) }
 }
 
 @Composable
@@ -276,7 +276,7 @@ private fun GameBoard(
                     val mole = moles.firstOrNull { running && it.position == position && !it.caught }
                     MoleButton(
                         position = position,
-                        active = mole != null,
+                        mole = mole,
                         enabled = running,
                         onClick = { if (mole != null) onMoleClick(mole) },
                         modifier = Modifier.weight(1f).fillMaxHeight()
@@ -290,7 +290,7 @@ private fun GameBoard(
 @Composable
 private fun MoleButton(
     position: Int,
-    active: Boolean,
+    mole: Mole?,
     enabled: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
@@ -306,12 +306,30 @@ private fun MoleButton(
             disabledContainerColor = Color.Transparent
         )
     ) {
-        Image(
-            painter = painterResource(if (active) R.drawable.mole else R.drawable.empty_hole),
-            contentDescription = "${position + 1}번 칸: ${if (active) "두더지" else "빈 구멍"}",
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Fit
-        )
+        val label = when {
+            mole == null -> "빈 구멍"
+            mole.fake -> "가짜 두더지"
+            else -> "진짜 두더지"
+        }
+        Box(modifier = Modifier.fillMaxSize()) {
+            Image(
+                painter = painterResource(if (mole != null) R.drawable.mole else R.drawable.empty_hole),
+                contentDescription = "${position + 1}번 칸: $label",
+                modifier = Modifier.fillMaxSize(),
+                contentScale = ContentScale.Fit
+            )
+            if (mole?.fake == true) {
+                Text(
+                    text = "가짜",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.align(Alignment.Center)
+                        .background(Color(0xFF962B2B), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                )
+            }
+        }
     }
 }
 
