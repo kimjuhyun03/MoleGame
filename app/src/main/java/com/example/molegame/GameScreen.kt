@@ -1,0 +1,327 @@
+package com.example.molegame
+
+import android.util.Log
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+
+private const val GAME_SECONDS = 30
+private const val BOARD_SIZE = 3
+private const val TAG = "MoleGame"
+private val Ink = Color(0xFF29451F)
+private val Cream = Color(0xFFFFF8DC)
+private val Forest = Color(0xFF356A36)
+
+private enum class GamePhase {
+    Ready, Running, Paused, Finished
+}
+
+@Composable
+fun GameScreen(modifier: Modifier = Modifier) {
+    var score by remember { mutableStateOf(0) }
+    var timeLeft by remember { mutableStateOf(GAME_SECONDS) }
+    var molePosition by remember { mutableStateOf(-1) }
+    var caught by remember { mutableStateOf(false) }
+    var phase by remember { mutableStateOf(GamePhase.Ready) }
+    var runVersion by remember { mutableStateOf(0) }
+
+    LaunchedEffect(phase, runVersion) {
+        if (phase == GamePhase.Running) {
+            val currentRun = runVersion
+            Log.d(TAG, "LOOP_START run=$currentRun time=$timeLeft position=$molePosition")
+            try {
+                while (phase == GamePhase.Running && runVersion == currentRun && timeLeft > 0) {
+                    delay(1000L)
+                    if (phase != GamePhase.Running || runVersion != currentRun) break
+                    timeLeft--
+                    if (timeLeft == 0) {
+                        molePosition = -1
+                        phase = GamePhase.Finished
+                        Log.d(TAG, "GAME_OVER score=$score")
+                    } else {
+                        molePosition = nextMolePosition(molePosition)
+                        caught = false
+                    }
+                    Log.d(TAG, "TICK run=$currentRun time=$timeLeft position=$molePosition")
+                }
+            } catch (e: CancellationException) {
+                Log.d(TAG, "LOOP_CANCEL run=$currentRun time=$timeLeft")
+                throw e
+            } finally {
+                Log.d(TAG, "LOOP_END run=$currentRun phase=$phase time=$timeLeft")
+            }
+        }
+    }
+
+    val message = when (phase) {
+        GamePhase.Ready -> "시작 버튼을 눌러 주세요."
+        GamePhase.Running -> if (caught) "잡았다! 다음 두더지를 기다리세요." else "두더지를 찾아 누르세요!"
+        GamePhase.Paused -> "일시정지 중입니다."
+        GamePhase.Finished -> "게임 종료! 최종 점수: ${score}점"
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Image(
+            painter = painterResource(R.drawable.game_background),
+            contentDescription = null,
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop
+        )
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "두더지 잡기",
+                    color = Ink,
+                    fontSize = 34.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "30초 동안 두더지를 잡아 보세요.",
+                    color = Ink,
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            ScoreBoard(score = score, timeLeft = timeLeft)
+
+            Box(
+                modifier = Modifier
+                    .widthIn(max = 440.dp)
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
+                    .background(Cream.copy(alpha = 0.92f), RoundedCornerShape(16.dp))
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(message, color = Ink, fontSize = 15.sp, textAlign = TextAlign.Center)
+            }
+
+            GameBoard(
+                molePosition = molePosition,
+                running = phase == GamePhase.Running,
+                caught = caught,
+                onCellClick = { position ->
+                    if (phase == GamePhase.Running && position == molePosition && !caught) {
+                        score++
+                        caught = true
+                        Log.d(TAG, "HIT position=$position score=$score")
+                    }
+                },
+                modifier = Modifier.weight(1f).widthIn(max = 440.dp).fillMaxWidth()
+            )
+
+            GameControls(
+                phase = phase,
+                onMainClick = {
+                    when (phase) {
+                        GamePhase.Ready, GamePhase.Finished -> {
+                            score = 0
+                            timeLeft = GAME_SECONDS
+                            molePosition = nextMolePosition(-1)
+                            caught = false
+                            runVersion++
+                            phase = GamePhase.Running
+                            Log.d(TAG, "START run=$runVersion")
+                        }
+                        GamePhase.Running -> {
+                            phase = GamePhase.Paused
+                            Log.d(TAG, "PAUSE time=$timeLeft")
+                        }
+                        GamePhase.Paused -> {
+                            runVersion++
+                            phase = GamePhase.Running
+                            Log.d(TAG, "RESUME run=$runVersion time=$timeLeft")
+                        }
+                    }
+                },
+                onReset = {
+                    phase = GamePhase.Ready
+                    runVersion++
+                    score = 0
+                    timeLeft = GAME_SECONDS
+                    molePosition = -1
+                    caught = false
+                    Log.d(TAG, "RESET")
+                }
+            )
+            Text(
+                text = "두더지 한 마리당 1점 · 빈 칸은 0점",
+                color = Ink,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .background(Cream.copy(alpha = 0.85f), RoundedCornerShape(12.dp))
+                    .padding(horizontal = 12.dp, vertical = 6.dp)
+            )
+        }
+    }
+}
+
+private fun nextMolePosition(previous: Int): Int {
+    var position = (0 until BOARD_SIZE * BOARD_SIZE).random()
+    while (position == previous) {
+        position = (0 until BOARD_SIZE * BOARD_SIZE).random()
+    }
+    return position
+}
+
+@Composable
+private fun ScoreBoard(score: Int, timeLeft: Int) {
+    Row(
+        modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        ScorePanel("점수", "$score", Modifier.weight(1f))
+        ScorePanel("남은 시간", "${timeLeft}초", Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun ScorePanel(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .background(Cream, RoundedCornerShape(20.dp))
+            .padding(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(label, color = Ink, fontSize = 14.sp)
+        Text(value, color = Ink, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+@Composable
+private fun GameBoard(
+    molePosition: Int,
+    running: Boolean,
+    caught: Boolean,
+    onCellClick: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        for (row in 0 until BOARD_SIZE) {
+            Row(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                for (column in 0 until BOARD_SIZE) {
+                    val position = row * BOARD_SIZE + column
+                    MoleButton(
+                        position = position,
+                        active = running && !caught && position == molePosition,
+                        enabled = running,
+                        onClick = { onCellClick(position) },
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MoleButton(
+    position: Int,
+    active: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        shape = RoundedCornerShape(12.dp),
+        contentPadding = PaddingValues(0.dp),
+        colors = ButtonDefaults.buttonColors(
+            containerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent
+        )
+    ) {
+        Image(
+            painter = painterResource(if (active) R.drawable.mole else R.drawable.empty_hole),
+            contentDescription = "${position + 1}번 칸: ${if (active) "두더지" else "빈 구멍"}",
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Fit
+        )
+    }
+}
+
+@Composable
+private fun GameControls(
+    phase: GamePhase,
+    onMainClick: () -> Unit,
+    onReset: () -> Unit
+) {
+    val label = when (phase) {
+        GamePhase.Ready -> "시작"
+        GamePhase.Running -> "일시정지"
+        GamePhase.Paused -> "계속"
+        GamePhase.Finished -> "다시 시작"
+    }
+    Row(
+        modifier = Modifier.widthIn(max = 440.dp).fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Button(
+            onClick = onMainClick,
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Forest, contentColor = Color.White)
+        ) {
+            Text(label, fontSize = 16.sp)
+        }
+        Button(
+            onClick = onReset,
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+            enabled = phase != GamePhase.Ready,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = Cream,
+                contentColor = Ink,
+                disabledContainerColor = Cream.copy(alpha = 0.65f),
+                disabledContentColor = Ink.copy(alpha = 0.6f)
+            )
+        ) {
+            Text("초기화", fontSize = 16.sp)
+        }
+    }
+}
