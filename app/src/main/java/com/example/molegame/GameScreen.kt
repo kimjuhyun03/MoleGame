@@ -56,30 +56,48 @@ fun GameScreen(modifier: Modifier = Modifier) {
     var phase by remember { mutableStateOf(GamePhase.Ready) }
     var runVersion by remember { mutableStateOf(0) }
 
-    LaunchedEffect(phase, runVersion) {
-        if (phase == GamePhase.Running) {
-            val currentRun = runVersion
-            Log.d(TAG, "LOOP_START run=$currentRun time=$timeLeft position=$molePosition")
+    val currentRun = runVersion
+
+    LaunchedEffect(phase, currentRun) {
+        if (phase == GamePhase.Running && runVersion == currentRun) {
+            Log.d(TAG, "TIMER_START run=$currentRun time=$timeLeft")
             try {
                 while (phase == GamePhase.Running && runVersion == currentRun && timeLeft > 0) {
                     delay(1000L)
                     if (phase != GamePhase.Running || runVersion != currentRun) break
                     timeLeft--
+                    Log.d(TAG, "TIMER_TICK run=$currentRun time=$timeLeft")
                     if (timeLeft == 0) {
                         molePosition = -1
                         phase = GamePhase.Finished
                         Log.d(TAG, "GAME_OVER score=$score")
-                    } else {
-                        molePosition = nextMolePosition(molePosition)
-                        caught = false
                     }
-                    Log.d(TAG, "TICK run=$currentRun time=$timeLeft position=$molePosition")
                 }
             } catch (e: CancellationException) {
-                Log.d(TAG, "LOOP_CANCEL run=$currentRun time=$timeLeft")
+                Log.d(TAG, "TIMER_CANCEL run=$currentRun phase=$phase time=$timeLeft")
                 throw e
             } finally {
-                Log.d(TAG, "LOOP_END run=$currentRun phase=$phase time=$timeLeft")
+                Log.d(TAG, "TIMER_END run=$currentRun phase=$phase time=$timeLeft")
+            }
+        }
+    }
+
+    LaunchedEffect(phase, currentRun) {
+        if (phase == GamePhase.Running && runVersion == currentRun) {
+            Log.d(TAG, "SPAWN_START run=$currentRun position=$molePosition")
+            try {
+                while (phase == GamePhase.Running && runVersion == currentRun) {
+                    delay(1000L)
+                    if (phase != GamePhase.Running || runVersion != currentRun) break
+                    molePosition = nextMolePosition(molePosition)
+                    caught = false
+                    Log.d(TAG, "SPAWN_UPDATE run=$currentRun position=$molePosition")
+                }
+            } catch (e: CancellationException) {
+                Log.d(TAG, "SPAWN_CANCEL run=$currentRun phase=$phase")
+                throw e
+            } finally {
+                Log.d(TAG, "SPAWN_END run=$currentRun phase=$phase")
             }
         }
     }
